@@ -1,7 +1,10 @@
 import * as secp256k1 from "@noble/secp256k1";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { createHash } from "node:crypto";
-//#region src/index.ts
+import { hmac } from "@noble/hashes/hmac.js";
+import { ripemd160 } from "@noble/hashes/legacy.js";
+// src/index.ts
+secp256k1.hashes.sha256 = sha256;
+secp256k1.hashes.hmacSha256 = (key, message) => hmac(sha256, key, message);
 var secpUtils = secp256k1.utils;
 var isValidSecretKey = typeof secpUtils.isValidSecretKey === "function" ? (k) => secp256k1.utils.isValidSecretKey(k) : (k) => secpUtils.isValidPrivateKey(k);
 /**
@@ -39,6 +42,7 @@ var ECKey = class {
 		else if (Array.isArray(bytes)) byteArr = bytes;
 		else throw new Error("Invalid type. private key bytes must be either a Buffer, Array, or Uint8Array.");
 		if (byteArr.length !== 32) throw new Error("private key bytes must have a length of 32");
+		if (!byteArr.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) throw new Error("Private key must contain bytes");
 		const keyBytes = Uint8Array.from(byteArr);
 		if (!isValidSecretKey(keyBytes)) throw new Error("Invalid private key");
 		this.key = keyBytes;
@@ -71,7 +75,7 @@ var ECKey = class {
 	get pubKeyHash() {
 		if (!this._pubKeyHash) {
 			const sha = sha256(this.publicKey);
-			this._pubKeyHash = createHash("ripemd160").update(Buffer.from(sha)).digest();
+			this._pubKeyHash = ripemd160(sha);
 		}
 		return Buffer.from(this._pubKeyHash);
 	}
@@ -82,7 +86,7 @@ var ECKey = class {
 	get publicHash() {
 		if (!this._publicHash) {
 			const sha = sha256(this.publicKey);
-			this._publicHash = createHash("ripemd160").update(Buffer.from(sha)).digest();
+			this._publicHash = ripemd160(sha);
 		}
 		return Buffer.from(this._publicHash);
 	}
@@ -112,7 +116,11 @@ var ECKey = class {
 	*/
 	sign(hash) {
 		if (!this.key) throw new Error("Cannot sign without private key");
-		return secp256k1.sign(hash, this.key).toCompactRawBytes();
+		if (!(hash instanceof Uint8Array) || hash.length !== 32) throw new Error("Message hash must be 32 bytes");
+		return secp256k1.sign(hash, this.key, {
+			prehash: false,
+			format: "compact"
+		});
 	}
 	/**
 	* Verifies a signature against a message hash
@@ -122,13 +130,16 @@ var ECKey = class {
 	*/
 	verify(hash, signature) {
 		try {
-			return secp256k1.verify(signature, hash, this.publicKey);
+			if (!(hash instanceof Uint8Array) || hash.length !== 32 || signature.length !== 64) return false;
+			return secp256k1.verify(signature, hash, this.publicKey, {
+				prehash: false,
+				format: "compact"
+			});
 		} catch {
 			return false;
 		}
 	}
 };
-//#endregion
 export { ECKey, ECKey as default };
 
 //# sourceMappingURL=index.mjs.map

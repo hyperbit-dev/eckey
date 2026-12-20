@@ -2,7 +2,7 @@ Object.defineProperties(exports, {
 	__esModule: { value: true },
 	[Symbol.toStringTag]: { value: "Module" }
 });
-//#region \0rolldown/runtime.js
+// \0rolldown/runtime.js
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -10,25 +10,29 @@ var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __copyProps = (to, from, except, desc) => {
-	if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames(from), i = 0, n = keys.length, key; i < n; i++) {
-		key = keys[i];
-		if (!__hasOwnProp.call(to, key) && key !== except) __defProp(to, key, {
-			get: ((k) => from[k]).bind(null, key),
-			enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-		});
+	if (from && typeof from === "object" || typeof from === "function") {
+		for (let key of __getOwnPropNames(from)) if (!__hasOwnProp.call(to, key) && key !== except) {
+			desc = __getOwnPropDesc(from, key);
+			__defProp(to, key, {
+				get: desc && desc.get && !desc.configurable ? desc.get : () => from[key],
+				enumerable: !desc || desc.enumerable
+			});
+		}
 	}
 	return to;
 };
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", {
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(isNodeMode || !mod || !mod.__esModule || !__hasOwnProp.call(mod, "default") ? __defProp(target, "default", {
 	value: mod,
 	enumerable: true
 }) : target, mod));
-//#endregion
 let _noble_secp256k1 = require("@noble/secp256k1");
-_noble_secp256k1 = __toESM(_noble_secp256k1, 1);
 let _noble_hashes_sha2_js = require("@noble/hashes/sha2.js");
-let node_crypto = require("node:crypto");
-//#region src/index.ts
+let _noble_hashes_hmac_js = require("@noble/hashes/hmac.js");
+let _noble_hashes_legacy_js = require("@noble/hashes/legacy.js");
+_noble_secp256k1 = __toESM(_noble_secp256k1, 1);
+// src/index.ts
+_noble_secp256k1.hashes.sha256 = _noble_hashes_sha2_js.sha256;
+_noble_secp256k1.hashes.hmacSha256 = (key, message) => (0, _noble_hashes_hmac_js.hmac)(_noble_hashes_sha2_js.sha256, key, message);
 var secpUtils = _noble_secp256k1.utils;
 var isValidSecretKey = typeof secpUtils.isValidSecretKey === "function" ? (k) => _noble_secp256k1.utils.isValidSecretKey(k) : (k) => secpUtils.isValidPrivateKey(k);
 /**
@@ -66,6 +70,7 @@ var ECKey = class {
 		else if (Array.isArray(bytes)) byteArr = bytes;
 		else throw new Error("Invalid type. private key bytes must be either a Buffer, Array, or Uint8Array.");
 		if (byteArr.length !== 32) throw new Error("private key bytes must have a length of 32");
+		if (!byteArr.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) throw new Error("Private key must contain bytes");
 		const keyBytes = Uint8Array.from(byteArr);
 		if (!isValidSecretKey(keyBytes)) throw new Error("Invalid private key");
 		this.key = keyBytes;
@@ -98,7 +103,7 @@ var ECKey = class {
 	get pubKeyHash() {
 		if (!this._pubKeyHash) {
 			const sha = (0, _noble_hashes_sha2_js.sha256)(this.publicKey);
-			this._pubKeyHash = (0, node_crypto.createHash)("ripemd160").update(Buffer.from(sha)).digest();
+			this._pubKeyHash = (0, _noble_hashes_legacy_js.ripemd160)(sha);
 		}
 		return Buffer.from(this._pubKeyHash);
 	}
@@ -109,7 +114,7 @@ var ECKey = class {
 	get publicHash() {
 		if (!this._publicHash) {
 			const sha = (0, _noble_hashes_sha2_js.sha256)(this.publicKey);
-			this._publicHash = (0, node_crypto.createHash)("ripemd160").update(Buffer.from(sha)).digest();
+			this._publicHash = (0, _noble_hashes_legacy_js.ripemd160)(sha);
 		}
 		return Buffer.from(this._publicHash);
 	}
@@ -139,7 +144,11 @@ var ECKey = class {
 	*/
 	sign(hash) {
 		if (!this.key) throw new Error("Cannot sign without private key");
-		return _noble_secp256k1.sign(hash, this.key).toCompactRawBytes();
+		if (!(hash instanceof Uint8Array) || hash.length !== 32) throw new Error("Message hash must be 32 bytes");
+		return _noble_secp256k1.sign(hash, this.key, {
+			prehash: false,
+			format: "compact"
+		});
 	}
 	/**
 	* Verifies a signature against a message hash
@@ -149,13 +158,16 @@ var ECKey = class {
 	*/
 	verify(hash, signature) {
 		try {
-			return _noble_secp256k1.verify(signature, hash, this.publicKey);
+			if (!(hash instanceof Uint8Array) || hash.length !== 32 || signature.length !== 64) return false;
+			return _noble_secp256k1.verify(signature, hash, this.publicKey, {
+				prehash: false,
+				format: "compact"
+			});
 		} catch {
 			return false;
 		}
 	}
 };
-//#endregion
 exports.ECKey = ECKey;
 exports.default = ECKey;
 

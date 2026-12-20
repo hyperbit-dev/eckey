@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import secureRandom from 'secure-random';
+import { randomBytes } from 'node:crypto';
 import ECKey from '../src/index';
 
 describe('ECKey', () => {
   describe('+ ECKey()', () => {
     describe('> when input is a Buffer', () => {
       it('should create a new ECKey ', () => {
-        const buf = secureRandom(32, { type: 'Buffer' });
+        const buf = randomBytes(32);
         const key = new ECKey(buf);
         expect(key.privateKey.toString('hex')).toBe(buf.toString('hex'));
         expect(key.compressed).toBe(true);
@@ -15,7 +15,7 @@ describe('ECKey', () => {
 
     describe('> when new isnt used', () => {
       it('should create a new ECKey', () => {
-        const bytes = secureRandom(32, { type: 'Buffer' });
+        const bytes = randomBytes(32);
         const buf = Buffer.from(bytes);
         /// Constructor without new still works due to the pattern in original code
         // Since we're using a class now, new is required in TypeScript
@@ -32,7 +32,7 @@ describe('ECKey', () => {
 
     describe('> when input is a Uint8Array', () => {
       it('should create a new ECKey', () => {
-        const bytes = secureRandom(32, { type: 'Uint8Array' });
+        const bytes = new Uint8Array(randomBytes(32));
         expect(bytes).toBeInstanceOf(Uint8Array);
 
         const key = new ECKey(bytes);
@@ -45,7 +45,7 @@ describe('ECKey', () => {
 
     describe('> when input is an Array', () => {
       it('should create a new ECKey', () => {
-        const bytes = secureRandom(32, { type: 'Array' });
+        const bytes = Array.from(randomBytes(32));
         expect(Array.isArray(bytes)).toBe(true);
 
         const key = new ECKey(bytes);
@@ -63,7 +63,7 @@ describe('ECKey', () => {
       });
 
       it('should set compressed flag correctly with initial key', () => {
-        const key2 = new ECKey(secureRandom(32, { type: 'Buffer' }), true);
+        const key2 = new ECKey(randomBytes(32), true);
         expect(key2.compressed).toBe(true);
       });
     });
@@ -135,7 +135,7 @@ describe('ECKey', () => {
 
     describe('> when length is not 32', () => {
       it('should throw an error', () => {
-        const key = new ECKey(secureRandom(32, { type: 'Buffer' }));
+        const key = new ECKey(randomBytes(32));
         expect(() => {
           key.privateKey = Buffer.from('ff33', 'hex');
         }).toThrow(/length of 32/i);

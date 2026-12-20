@@ -1,12 +1,16 @@
 import * as secp256k1 from '@noble/secp256k1';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { createHash } from 'node:crypto';
+import { hmac } from '@noble/hashes/hmac.js';
+import { ripemd160 } from '@noble/hashes/legacy.js';
 import type { IECKey, KeyInput } from './types';
+
+secp256k1.hashes.sha256 = sha256;
+secp256k1.hashes.hmacSha256 = (key, message) => hmac(sha256, key, message);
 
 // Compat layer for @noble/secp256k1 v2 vs v3
 const secpUtils = secp256k1.utils as Record<string, unknown>;
 const isValidSecretKey = typeof secpUtils.isValidSecretKey === 'function'
-  ? (k: Uint8Array) => (secp256k1.utils.isValidSecretKey as (k: Uint8Array) => boolean)(k)
+  ? (k: Uint8Array) => secp256k1.utils.isValidSecretKey(k)
   : (k: Uint8Array) => (secpUtils.isValidPrivateKey as (k: Uint8Array) => boolean)(k);
 
 /**
@@ -62,6 +66,9 @@ export class ECKey implements IECKey {
       throw new Error('private key bytes must have a length of 32');
     }
 
+    if (!byteArr.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+      throw new Error('Private key must contain bytes');
+    }
     const keyBytes = Uint8Array.from(byteArr);
 
     if (!isValidSecretKey(keyBytes)) {
@@ -112,7 +119,7 @@ export class ECKey implements IECKey {
   get pubKeyHash(): Buffer {
     if (!this._pubKeyHash) {
       const sha = sha256(this.publicKey);
-      this._pubKeyHash = createHash('ripemd160').update(Buffer.from(sha)).digest();
+      this._pubKeyHash = ripemd160(sha);
     }
     return Buffer.from(this._pubKeyHash);
   }
@@ -124,7 +131,7 @@ export class ECKey implements IECKey {
   get publicHash(): Buffer {
     if (!this._publicHash) {
       const sha = sha256(this.publicKey);
-      this._publicHash = createHash('ripemd160').update(Buffer.from(sha)).digest();
+      this._publicHash = ripemd160(sha);
     }
     return Buffer.from(this._publicHash);
   }
@@ -164,8 +171,10 @@ export class ECKey implements IECKey {
     if (!this.key) {
       throw new Error('Cannot sign without private key');
     }
-    const signature = secp256k1.sign(hash, this.key);
-    return (signature as unknown as { toCompactRawBytes(): Uint8Array }).toCompactRawBytes();
+    if (!(hash instanceof Uint8Array) || hash.length !== 32) {
+      throw new Error('Message hash must be 32 bytes');
+    }
+    return secp256k1.sign(hash, this.key, { prehash: false, format: 'compact' });
   }
 
   /**
@@ -176,7 +185,8 @@ export class ECKey implements IECKey {
    */
   verify(hash: Uint8Array, signature: Uint8Array): boolean {
     try {
-      return secp256k1.verify(signature, hash, this.publicKey);
+      if (!(hash instanceof Uint8Array) || hash.length !== 32 || signature.length !== 64) return false;
+      return secp256k1.verify(signature, hash, this.publicKey, { prehash: false, format: 'compact' });
     } catch {
       return false;
     }
